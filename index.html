@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FichaCreativa - Generador de Fichas para Infantil</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@300..700&family=Quicksand:wght@400..700&display=swap" rel="stylesheet">
+    <!-- FontAwesome para iconos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Biblioteca html2canvas para renderizar la descarga e impresión -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background-color: #fef9c3;
+        }
+        .font-title {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #print-helper-zone {
+            display: none;
+        }
+        @media print {
+            body > *:not(#print-helper-zone) {
+                display: none !important;
+            }
+            body {
+                background: white !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            #print-helper-zone {
+                display: block !important;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100% !important;
+                height: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: white !important;
+            }
+            #print-helper-zone img {
+                width: 100% !important;
+                height: auto !important;
+                max-height: 100% !important;
+                object-fit: contain;
+                display: block;
+                margin: 0 auto;
+            }
+        }
+        .loading-ring {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #6366f1;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .color-bubble {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .color-bubble:hover {
+            transform: scale(1.15);
+        }
+        .color-bubble.active {
+            transform: scale(1.2);
+            box-shadow: 0 0 12px var(--tw-shadow-color);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+    <!-- ESPACIO DE IMPRESIÓN PRO -->
+    <div id="print-helper-zone"></div>
+
+    <!-- AUDIO CONTEXT -->
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(380, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(700, audioCtx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'brush') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(140, audioCtx.currentTime + 0.04);
+                gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.005, audioCtx.currentTime + 0.04);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.04);
+            } else if (type === 'success') {
+                const now = audioCtx.currentTime;
+                const notes = [330.00, 392.00, 523.25, 659.25];
+                notes.forEach((freq, idx) => {
+                    const noteOsc = audioCtx.createOscillator();
+                    const noteGain = audioCtx.createGain();
+                    noteOsc.connect(noteGain); noteGain.connect(audioCtx.destination);
+                    noteOsc.type = 'sine';
+                    noteOsc.frequency.setValueAtTime(freq, now + idx * 0.07);
+                    noteGain.gain.setValueAtTime(0.05, now + idx * 0.07);
+                    noteGain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.2);
+                    noteOsc.start(now + idx * 0.07); noteOsc.stop(now + idx * 0.07 + 0.2);
+                });
+            } else if (type === 'erase') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(150, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            }
+        }
+    </script>
+
+    <!-- HEADER / CONTROLES GENERALES -->
+    <header class="bg-gradient-to-r from-amber-400 via-rose-400 to-indigo-400 shadow-lg p-4 no-print border-b-4 border-yellow-200">
+        <div class="container mx-auto flex flex-col lg:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-white p-2.5 rounded-full shadow-inner animate-pulse">
+                    <span class="text-3xl">✨</span>
+                </div>
+                <div>
+                    <h1 class="text-2xl md:text-3xl font-bold font-title text-indigo-950 tracking-wide drop-shadow flex items-center gap-2">
+                        FichaCreativa <span class="text-xs bg-white text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200 font-sans font-bold">PRO</span>
+                    </h1>
+                    <p id="txt-subtitle" class="text-xs md:text-sm text-indigo-900 font-bold">Generador didáctico de recursos educativos para Infantil</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap items-center justify-center gap-3">
+                <!-- Selector Idioma -->
+                <div class="bg-white/80 px-3 py-1.5 rounded-xl border border-white/40 shadow-sm text-xs flex items-center gap-1.5 font-bold text-indigo-950">
+                    <span>🌐 Idioma/Idioma:</span>
+                    <select id="select-lang" onchange="changeLanguage(this.value)" class="bg-transparent font-bold focus:outline-none cursor-pointer">
+                        <option value="es">Castellano</option>
+                        <option value="va">Valencià</option>
+                    </select>
+                </div>
+
+                <!-- Selector de Edad -->
+                <div class="flex items-center gap-1.5 bg-white/70 p-1 rounded-2xl shadow-inner border border-white/40">
+                    <button onclick="changeGlobalLevel(3)" id="btn-lvl-3" class="level-btn px-3 py-1.5 rounded-xl font-title text-xs md:text-sm transition-all font-bold">👶 3 <span class="lbl-years">Años</span></button>
+                    <button onclick="changeGlobalLevel(4)" id="btn-lvl-4" class="level-btn px-3 py-1.5 rounded-xl font-title text-xs md:text-sm transition-all font-bold">🧸 4 <span class="lbl-years">Años</span></button>
+                    <button onclick="changeGlobalLevel(5)" id="btn-lvl-5" class="level-btn px-3 py-1.5 rounded-xl font-title text-xs md:text-sm transition-all font-bold">🚀 5 <span class="lbl-years">Años</span></button>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap justify-center">
+                <button onclick="safePrint()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-title font-bold px-4 py-2 rounded-xl shadow-md flex items-center gap-2 transition transform active:scale-95 text-xs md:text-sm">
+                    <i class="fa-solid fa-print"></i> <span id="btn-txt-print">Imprimir Ficha</span>
+                </button>
+                <button id="btn-download-img" onclick="downloadWorksheet()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-title font-bold px-4 py-2 rounded-xl shadow-md flex items-center gap-2 transition transform active:scale-95 text-xs md:text-sm">
+                    <i class="fa-solid fa-circle-down"></i> <span id="download-text">Descargar Imagen</span>
+                </button>
+                <button onclick="resetWorksheetCanvas()" class="bg-rose-500 hover:bg-rose-600 text-white font-title font-bold px-4 py-2 rounded-xl shadow-md flex items-center gap-2 transition transform active:scale-95 text-xs md:text-sm">
+                    <i class="fa-solid fa-eraser"></i> <span id="btn-txt-clear">Borrar Pintura</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ESPACIO DE TRABAJO -->
+    <main class="flex-1 container mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- SIDEBAR DE CONFIGURACIÓN -->
+        <aside class="lg:col-span-4 bg-white rounded-3xl shadow-xl p-5 border-4 border-amber-300 no-print flex flex-col gap-4 max-h-[85vh] overflow-y-auto">
+            
+            <!-- 1. Formato -->
+            <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-200">
+                <h3 id="title-section-1" class="font-title text-sm text-amber-900 mb-2 flex items-center gap-1.5 font-bold">
+                    <i class="fa-solid fa-crop-simple"></i> 1. Formato de Página
+                </h3>
+                <div class="grid grid-cols-2 gap-2 mb-3">
+                    <button id="btn-orient-portrait" onclick="setOrientation('portrait')" class="p-2 text-xs font-bold rounded-xl border-2">
+                        <i class="fa-solid fa-file-invoice"></i> <span id="lbl-orient-v">Vertical</span>
+                    </button>
+                    <button id="btn-orient-landscape" onclick="setOrientation('landscape')" class="p-2 text-xs font-bold rounded-xl border-2">
+                        <i class="fa-solid fa-file-invoice fa-rotate-270"></i> <span id="lbl-orient-h">Horizontal</span>
+                    </button>
+                </div>
+                <div>
+                    <label id="lbl-border-decor" class="block text-[11px] font-bold text-gray-700 mb-1">Diseño del Borde Decorativo:</label>
+                    <select id="select-border-style" onchange="setBorderDecor(this.value)" class="w-full text-xs px-2.5 py-1.5 rounded-xl border-2 border-amber-200 bg-white font-medium focus:outline-none"></select>
+                </div>
+            </div>
+
+            <!-- 2. Tipo de Ficha -->
+            <div>
+                <h3 id="title-section-2" class="font-title text-sm text-indigo-950 mb-2 flex items-center gap-2 font-bold">
+                    <i class="fa-solid fa-layer-group"></i> 2. Tipo de Ficha Didáctica:
+                </h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="setTemplateType('grafomotricidad')" id="btn-tmpl-grafo" class="tmpl-btn p-3 rounded-2xl border-2 border-dashed font-bold text-xs flex flex-col items-center gap-1.5 transition">
+                        <i class="fa-solid fa-arrow-trend-up text-lg"></i><span class="lbl-tmpl-grafo">Grafomotricidad</span>
+                    </button>
+                    <button onclick="setTemplateType('matematicas')" id="btn-tmpl-mates" class="tmpl-btn p-3 rounded-2xl border-2 border-dashed font-bold text-xs flex flex-col items-center gap-1.5 transition">
+                        <i class="fa-solid fa-calculator text-lg"></i><span class="lbl-tmpl-mates">Matemáticas</span>
+                    </button>
+                    <button onclick="setTemplateType('lectoescritura')" id="btn-tmpl-lecto" class="tmpl-btn p-3 rounded-2xl border-2 border-dashed font-bold text-xs flex flex-col items-center gap-1.5 transition">
+                        <i class="fa-solid fa-font text-lg"></i><span class="lbl-tmpl-lecto">Lectoescritura</span>
+                    </button>
+                    <button onclick="setTemplateType('formas')" id="btn-tmpl-formas" class="tmpl-btn p-3 rounded-2xl border-2 border-dashed font-bold text-xs flex flex-col items-center gap-1.5 transition">
+                        <i class="fa-solid fa-shapes text-lg"></i><span class="lbl-tmpl-formas">Formas</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. Textos -->
+            <div class="bg-indigo-50 p-3.5 rounded-2xl border border-indigo-100">
+                <h3 id="title-section-3" class="font-title text-indigo-950 text-xs mb-2 flex items-center gap-1.5 font-bold">
+                    <i class="fa-solid fa-pen-fancy"></i> Enunciado e Instrucciones
+                </h3>
+                <div class="flex flex-col gap-2">
+                    <div>
+                        <label id="lbl-title-input" class="block text-[11px] font-bold text-gray-700 mb-1">Título:</label>
+                        <input type="text" id="input-titulo" oninput="updateWorksheetText()" class="w-full text-xs px-3 py-1.5 rounded-xl border-2 border-indigo-200 focus:outline-none focus:border-indigo-400 font-medium">
+                    </div>
+                    <div>
+                        <label id="lbl-desc-input" class="block text-[11px] font-bold text-gray-700 mb-1">Instrucciones:</label>
+                        <textarea id="input-instrucciones" oninput="updateWorksheetText()" rows="2" class="w-full text-[11px] px-3 py-1.5 rounded-xl border-2 border-indigo-200 focus:outline-none focus:border-indigo-400 font-medium leading-normal"></textarea>
+                    </div>
+                    <div class="flex items-center gap-2 mt-1">
+                        <input type="checkbox" id="check-nombre-fecha" onchange="toggleNombreFecha()" checked class="w-4 h-4 text-indigo-600 rounded">
+                        <label for="check-nombre-fecha" id="lbl-check-nf" class="text-xs font-bold text-gray-700 select-none">Incluir espacio para Nombre/Fecha</label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Panel de Opciones Dinámicas -->
+            <div id="plantilla-opciones" class="bg-amber-100/50 p-3.5 rounded-2xl border border-amber-200"></div>
+
+            <!-- 5. Paleta de Dibujo -->
+            <div class="bg-rose-50 p-3.5 rounded-2xl border border-rose-200">
+                <h3 id="title-section-5" class="font-title text-rose-950 text-xs mb-2 flex items-center gap-1.5 font-bold">
+                    <i class="fa-solid fa-palette"></i> Ceras de Pintar Digitales
+                </h3>
+                <div class="flex flex-wrap gap-2 mb-3 justify-center" id="crayon-pallet"></div>
+                <div class="flex items-center justify-between text-xs text-rose-950">
+                    <span id="lbl-brush-size" class="font-bold">Grosor de la cera:</span>
+                    <div class="flex gap-1.5">
+                        <button onclick="setBrushWidth(5)" id="btn-brush-5" class="brush-size-btn w-6 h-6 rounded-full border border-gray-300 flex items-center justify-center font-bold bg-white text-[10px]">S</button>
+                        <button onclick="setBrushWidth(12)" id="btn-brush-12" class="brush-size-btn w-7 h-7 rounded-full border border-rose-500 bg-rose-100 flex items-center justify-center font-bold text-xs">M</button>
+                        <button onclick="setBrushWidth(22)" id="btn-brush-22" class="brush-size-btn w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center font-bold bg-white text-xs">L</button>
+                    </div>
+                </div>
+            </div>
+
+        </aside>
+
+        <!-- LIENZO Y VISTA DE LA FICHA -->
+        <section class="lg:col-span-8 flex flex-col items-center w-full">
+            <div class="w-full max-w-[210mm] mb-3 bg-amber-100 border-2 border-amber-300 rounded-2xl p-3 flex items-center gap-2.5 shadow-sm no-print">
+                <span class="text-xl animate-pulse">💡</span>
+                <p id="lbl-info-banner" class="text-xs text-amber-950 font-semibold leading-normal"></p>
+            </div>
+
+            <!-- LA FICHA A4 -->
+            <div id="ficha-imprimible" class="print-area w-full max-w-[210mm] aspect-[1/1.4142] bg-white rounded-3xl shadow-2xl p-8 border-[12px] border-amber-300 relative overflow-hidden flex flex-col justify-between transition-all">
+                
+                <div class="relative z-30">
+                    <div class="absolute top-0 right-0 bg-indigo-100 text-indigo-900 text-[10px] px-2.5 py-0.5 rounded-full font-bold border border-indigo-300 no-print" id="ficha-indicador-edad"></div>
+
+                    <!-- Cabecera Nombre/Fecha -->
+                    <div id="ficha-header-campos" class="flex justify-between items-center gap-4 mb-3 border-b-2 border-dashed border-gray-300 pb-2">
+                        <div class="flex items-center gap-2 flex-1 min-w-[140px]">
+                            <span id="f-lbl-student" class="font-title text-xs font-bold text-gray-700">ALUMNO/A:</span>
+                            <div class="flex-1 border-b-2 border-dotted border-gray-400 h-5"></div>
+                        </div>
+                        <div class="flex items-center gap-2 w-40">
+                            <span id="f-lbl-date" class="font-title text-xs font-bold text-gray-700">FECHA:</span>
+                            <div class="flex-1 border-b-2 border-dotted border-gray-400 h-5"></div>
+                        </div>
+                    </div>
+
+                    <!-- Enunciado dinámico -->
+                    <div class="text-center mb-3 px-2">
+                        <h2 id="ficha-titulo-render" class="font-title text-xl md:text-2xl font-bold text-indigo-950 leading-tight mb-1 uppercase tracking-wide"></h2>
+                        <p id="ficha-instrucciones-render" class="text-xs text-gray-600 font-medium leading-relaxed max-w-2xl mx-auto"></p>
+                    </div>
+                </div>
+
+                <!-- CONTENIDO CENTRAL GRÁFICO -->
+                <div id="canvas-container-box" class="flex-1 relative w-full flex items-center justify-center min-h-0 my-1">
+                    <div id="ficha-svg-container" class="absolute inset-0 w-full h-full pointer-events-none select-none z-10"></div>
+                    <div id="ficha-decoration-frame" class="absolute inset-0 pointer-events-none z-15"></div>
+                    <canvas id="ficha-canvas-coloreo" class="absolute inset-0 w-full h-full z-20 cursor-crosshair opacity-95"></canvas>
+                </div>
+
+                <!-- Pie de página -->
+                <div class="mt-2 pt-1.5 border-t border-gray-100 flex justify-between items-center relative z-30">
+                    <div id="f-lbl-footer" class="text-[9px] text-gray-400 font-bold uppercase tracking-widest"></div>
+                    <div class="text-[11px] text-rose-600 font-bold flex items-center gap-1 bg-rose-50 px-2 py-0.5 rounded-full">
+                        <i class="fa-solid fa-graduation-cap"></i>
+                        <span id="ficha-puntos-edad"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- INTERFAZ MODAL -->
+    <div id="custom-modal" class="fixed inset-0 bg-black/55 z-50 flex items-center justify-center p-4 hidden no-print">
+        <div class="bg-white rounded-3xl border-4 border-amber-400 p-6 max-w-lg w-full shadow-2xl text-center transform transition-transform duration-200" id="modal-box">
+            <div class="text-5xl mb-3" id="modal-icon">🔒</div>
+            <h3 class="font-title text-xl text-indigo-950 font-bold mb-2" id="modal-title"></h3>
+            <div class="text-sm text-gray-600 leading-relaxed mb-5 text-left" id="modal-body"></div>
+            <div class="flex gap-3 justify-center">
+                <button id="modal-btn-cancel" onclick="closeModal()" class="px-5 py-2.5 rounded-xl border-2 border-gray-200 text-gray-500 font-bold hover:bg-gray-50 text-xs">Cerrar</button>
+                <button id="modal-btn-action" class="bg-indigo-600 hover:bg-indigo-700 text-white font-title font-bold px-5 py-2.5 rounded-xl shadow-md text-xs">Acción</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONFIGURACIÓN DE IDIOMAS Y DATOS DE SOPORTE -->
+    <script>
+        let currentLang = 'es';
+        let currentLevel = 3;
+        let currentTemplate = 'grafomotricidad';
+        let currentOrientation = 'portrait';
+        let activeBorderDecor = 'estrellas';
+
+        const i18n = {
+            es: {
+                subtitle: "Generador didáctico e interactivo de recursos educativos para Infantil",
+                printBtn: "Imprimir Ficha", clearBtn: "Borrar Pintura", years: "Años",
+                sec1: "<i class='fa-solid fa-crop-simple'></i> 1. Formato de Página",
+                sec2: "<i class='fa-solid fa-layer-group'></i> 2. Tipo de Ficha Didáctica:",
+                sec3: "<i class='fa-solid fa-pen-fancy'></i> Enunciado e Instrucciones",
+                sec5: "<i class='fa-solid fa-palette'></i> Ceras de Pintar Digitales",
+                lblV: "Vertical", lblH: "Horizontal", lblBorder: "Diseño del Borde Decorativo:",
+                lblTitleIn: "Título de la Ficha:", lblDescIn: "Enunciado o Guía de la Actividad:",
+                lblCheckNf: "Incluir espacio para Nombre/Fecha", lblBrushS: "Grosor de la cera:",
+                infoBanner: "<strong>Ficha Personalizable:</strong> Configura las opciones en el panel izquierdo según la unidad didáctica en curso. El lienzo es sensible al tacto para tabletas escolares.",
+                fStudent: "ALUMNO/A:", fDate: "FECHA:", fFooter: "Ficha pedagógica creada con FichaCreativa",
+                lvl3Badge: "3 Tramos - Nivel Inicial", lvl4Badge: "4 Tramos - Nivel Medio", lvl5Badge: "5 Tramos - Nivel Avanzado",
+                adaptAge: "Adaptado para {n} Años",
+                tmplGrafo: "Grafomotricidad", tmplMates: "Matemáticas", tmplLecto: "Lectoescritura", tmplFormas: "Formas",
+                borders: { estrellas: "🌟 Estrellitas Mágicas", flores: "🌸 Flores Silvestres", huellas: "🐾 Huellas de Animales", clasico: "✏️ Clásico Punteado" },
+                grafoTitles: { 3: "🎈 ¡Trazos divertidos y alegres!", 4: "🚀 Retos didácticos creativos", 5: "✍️ ¡Mi súper ficha de trabajo autónomo!" },
+                grafoDescs: { 3: "Sigue el caminito punteado con cuidado de izquierda a derecha. ¡Pinta al terminar!", 4: "Completa los trazos con tus ceras preferidas, cuenta las formas y diviértete.", 5: "Resuelve con atención las siguientes actividades de trazos complejos y formas autónomas." },
+                mathModeTxt: "Modo de Actividad:", mathObjTxt: "Dibujo para contar:", mathQtyTxt: "Cantidad total (1 - 10):", mathSelectedQty: "Cantidad elegida:",
+                mathModes: { conteo: "📦 Contar elementos", sumas: "➕ Sumas sencillas", series: "🔄 Series y patrones" },
+                mathTitles: { conteo: "🔢 Cuenta los objetos", sumas: "➕ Aprendo a sumar", series: "🔄 Completa las series" },
+                mathDescs: { conteo: "Cuenta con cuidado los objetos del conjunto de arriba. Luego, busca el número correcto abajo y coloréalo.", sumas: "Cuenta cuántos objetos hay en cada grupo, súmalos y escribe o dibuja el resultado.", series: "Dibuja o colorea la forma que sigue en cada serie para completar el divertido patrón lógico." },
+                lectoLetter: "Seleccionar Letra:",
+                lectoTitles: "🔤 ¡La gran letra de hoy es la {l}!",
+                lectoDescs: "Repasa con tu cera preferida la letra {l} en la línea de puntos de caligrafía escolar. Después colorea el dibujo del ",
+                formasMode: "Modo de Actividad:", formasFocus: "Forma Destacada:",
+                formasModes: { individual: "🔴 Formas Individuales", dibujo_compuesto: "🚂 Dibujos Compuestos" },
+                formasTitles: { individual: "🔴 Formas geométricas divertidas", dibujo_compuesto: "🚂 El dibujo de las formas" },
+                formasDescs: { individual: "Identifica, repasa y colorea las formas geométricas básicas. ¡Usa ceras de colores!", dibujo_compuesto: "Fíjate bien en el dibujo hecho de formas geométricas. Pinta el dibujo y anota abajo cuántas hay de cada tipo." },
+                customOptsTitle: "<i class='fa-solid fa-wand-magic-sparkles'></i> Personalizar Contenidos:",
+                grafoThemesLabel: "Temática General:", grafoStyleLabel: "Estilo del Trazo:", grafoLinesLabel: "Número de caminos:",
+                grafoThemes: { animales: "🐶 Animalitos tiernos", espacio: "🚀 Viaje por el Espacio", mar: "🐠 Fondo del Mar", fantasia: "🧙‍♂️ Magia y Fantasía" },
+                grafoStyles: { recto: "➖ Línea Recta (Fácil)", zigzag: "📐 Zig-Zag (Medio)", curva: "🌊 Ondas (Medio)", bucles: "➰ Lazos / Bucles (Difícil)" },
+                grafoPathCount: "{n} líneas de trazo",
+                mathObjects: { manzana: "🍎 Manzanas", estrella: "⭐ Estrellas", pez: "🐟 Pececitos", globo: "🎈 Globos" }
+            },
+            va: {
+                subtitle: "Generador didàctic i interactiu de recursos educatius per a Infantil",
+                printBtn: "Imprimir Fitxa", clearBtn: "Esborrar Pintura", years: "Anys",
+                sec1: "<i class='fa-solid fa-crop-simple'></i> 1. Format de Pàgina",
+                sec2: "<i class='fa-solid fa-layer-group'></i> 2. Tipus de Fitxa Didàctica:",
+                sec3: "<i class='fa-solid fa-pen-fancy'></i> Enunciat i Instruccions",
+                sec5: "<i class='fa-solid fa-palette'></i> Ceres de Pintar Digitals",
+                lblV: "Vertical", lblH: "Horitzontal", lblBorder: "Disseny de la Vora Decorativa:",
+                lblTitleIn: "Títol de la Fitxa:", lblDescIn: "Enunciat o Guia de l'Activitat:",
+                lblCheckNf: "Incloure espai per a Nom/Data", lblBrushS: "Gruix de la cera:",
+                infoBanner: "<strong>Fitxa Personalitzable:</strong> Configura les opcions al panell esquerre segons la unitat didàctica en curs. El llenç és sensible al tacte per a tauletes escolars.",
+                fStudent: "ALUMNE/A:", fDate: "DATA:", fFooter: "Fitxa pedagògica creada amb FichaCreativa",
+                lvl3Badge: "3 Anys - Nivell Inicial", lvl4Badge: "4 Anys - Nivell Mitjà", lvl5Badge: "5 Anys - Nivell Avançat",
+                adaptAge: "Adaptat per a {n} Anys",
+                tmplGrafo: "Grafomotricitat", tmplMates: "Matemàtiques", tmplLecto: "Lectoescriptura", tmplFormas: "Formes",
+                borders: { estrellas: "🌟 Estreletes Màgiques", flores: "🌸 Flors Silvestres", huellas: "🐾 Petjades d'Animals", clasico: "✏️ Clàssic Puntejat" },
+                grafoTitles: { 3: "🎈 ¡Traços divertits i alegres!", 4: "🚀 Reptes didàctics creatius", 5: "✍️ ¡La meua súper fitxa de treball autònom!" },
+                grafoDescs: { 3: "Seguix el caminets puntejats amb cura d'esquerra a dreta. ¡Pinta en acabar!", 4: "Completa els traços amb les teues ceres preferides, compta les formes i divertix-te.", 5: "Resol amb atenció les següents activitats de traços complexos i formes geomètriques." },
+                mathModeTxt: "Mode d'Activitat:", mathObjTxt: "Dibuix per comptar:", mathQtyTxt: "Quantitat total (1 - 10):", mathSelectedQty: "Quantitat triada:",
+                mathModes: { conteo: "📦 Comptar elements", sumas: "➕ Sumes senzilles", series: "🔄 Sèries i patrons" },
+                mathTitles: { conteo: "🔢 Compta els objectes", sumas: "➕ Aprenc a sumar", series: "🔄 Completa les sèries" },
+                mathDescs: { conteo: "Compta amb cura els objectes del conjunt de dalt. Després, busca el número correcte abaix i acoloreix-lo.", sumas: "Compta quants objectes hi ha a cada grup, suma'ls i escriu el resultat final.", series: "Dibuixa o acoloreix la forma que seguix a cada sèrie per completar el patró lògic." },
+                lectoLetter: "Seleccionar Lletra:",
+                lectoTitles: "🔤 ¡La gran lletra de hui és la {l}!",
+                lectoDescs: "Repassa amb la teua cera preferida la lletra {l} en la línia de punts de caligrafia de l'escola. Després acoloreix el dibuix del ",
+                formasMode: "Mode d'Activitat:", formasFocus: "Forma Destacada:",
+                formasModes: { individual: "🔴 Formes Individuals", dibujo_compuesto: "🚂 Dibuixos Compostos" },
+                formasTitles: { individual: "🔴 Formas geomètriques divertides", dibujo_compuesto: "🚂 El dibuix de les formes" },
+                formasDescs: { individual: "Identifica, repassa i acoloreix les formes geomètriques bàsiques. ¡Usa ceres de colors!", dibujo_compuesto: "Fixa't bé en el dibuix fet de formes geomètriques. Pinta el dibuix i anota abaix quantes n'hi ha de cada tipus." },
+                customOptsTitle: "<i class='fa-solid fa-wand-magic-sparkles'></i> Personalitzar Continguts:",
+                grafoThemesLabel: "Temàtica General:", grafoStyleLabel: "Estil del Traç:", grafoLinesLabel: "Nombre de camins:",
+                grafoThemes: { animales: "🐶 Animalets m jokes", espacio: "🚀 Viatge per l'Espai", mar: "🐠 Fons de la Mar", fantasia: "🧙‍♂️ Màgia i Fantasia" },
+                grafoStyles: { recto: "➖ Línia Recta (Fàcil)", zigzag: "📐 Zig-Zag (Mitjà)", curva: "🌊 Ones (Mitjà)", bucles: "➰ Llaços / Bucles (Difícil)" },
+                grafoPathCount: "{n} línies de traç",
+                mathObjects: { manzana: "🍎 Pomes", estrella: "⭐ Estreles", pez: "🐟 Peixets", globo: "🎈 Globus" }
+            }
+        };
+
+        const crayons = [
+            { id: 'rojo', color: '#ef4444', label: 'Cera Roja' },
+            { id: 'azul', color: '#3b82f6', label: 'Cera Azul' },
+            { id: 'amarillo', color: '#fbbf24', label: 'Cera Amarilla' },
+            { id: 'verde', color: '#10b981', label: 'Cera Verde' },
+            { id: 'naranja', color: '#f97316', label: 'Cera Naranja' },
+            { id: 'rosa', color: '#ec4899', label: 'Cera Rosa' },
+            { id: 'morado', color: '#8b5cf6', label: 'Cera Morada' },
+            { id: 'marron', color: '#78350f', label: 'Cera Marrón' },
+            { id: 'negro', color: '#1f2937', label: 'Cera Negra' },
+            { id: 'goma', color: 'eraser', label: 'Borrador 🧼' }
+        ];
+        
+        let activeColor = '#ef4444'; 
+        let isEraser = false;
+        let brushWidth = 12;
+
+        const config = {
+            grafomotricidad: { theme: 'animales', pathCount: 2, pathStyle: 'curva' },
+            matematicas: { mode: 'conteo', objeto: 'estrella', numero: 3, numAdd1: 3, numAdd2: 2 },
+            lectoescritura: { letra: 'A', word: 'arbol' },
+            formas: { mode: 'individual', formaDestacada: 'circulo', compositeDrawing: 'tren' }
+        };
+
+        const wordDatabase = {
+            es: {
+                'A': { word: 'ÁRBOL', id: 'arbol' }, 'B': { word: 'BARCO', id: 'barco' }, 'C': { word: 'CASA', id: 'casa' },
+                'D': { word: 'DADO', id: 'dado' }, 'E': { word: 'ESTRELLA', id: 'estrella' }, 'F': { word: 'FLOR', id: 'flor' },
+                'G': { word: 'GLOBO', id: 'globo' }, 'M': { word: 'MANZANA', id: 'manzana' }, 'O': { word: 'OSO', id: 'oso' },
+                'P': { word: 'PEZ', id: 'pez' }, 'S': { word: 'SOL', id: 'sol' }, 'T': { word: 'TREN', id: 'tren' }
+            },
+            va: {
+                'A': { word: 'ARBRE', id: 'arbol' }, 'B': { word: 'VAIXELL', id: 'barco' }, 'C': { word: 'CASA', id: 'casa' },
+                'D': { word: 'DAU', id: 'dado' }, 'E': { word: 'ESTRELA', id: 'estrella' }, 'F': { word: 'FLOR', id: 'flor' },
+                'G': { word: 'GLOBUS', id: 'globo' }, 'M': { word: 'POMA', id: 'manzana' }, 'O': { word: 'ÓS', id: 'oso' },
+                'P': { word: 'PEIX', id: 'pez' }, 'S': { word: 'SOL', id: 'sol' }, 'T': { word: 'TREN', id: 'tren' }
+            }
+        };
+
+        const canvas = document.getElementById('ficha-canvas-coloreo');
+        const ctx = canvas.getContext('2d');
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+    </script>
+
+    <!-- TRADUCTOR E INTERFAZ BASE -->
+    <script>
+        function updateDOMTexts() {
+            const l = i18n[currentLang];
+            document.getElementById('txt-subtitle').innerText = l.subtitle;
+            document.getElementById('btn-txt-print').innerText = l.printBtn;
+            document.getElementById('btn-txt-clear').innerText = l.clearBtn;
+            document.querySelectorAll('.lbl-years').forEach(e => e.innerText = l.years);
+            document.getElementById('title-section-1').innerHTML = l.sec1;
+            document.getElementById('title-section-2').innerHTML = l.sec2;
+            document.getElementById('title-section-3').innerHTML = l.sec3;
+            document.getElementById('title-section-5').innerHTML = l.sec5;
+            document.getElementById('lbl-orient-v').innerText = l.lblV;
+            document.getElementById('lbl-orient-h').innerText = l.lblH;
+            document.getElementById('lbl-border-decor').innerText = l.lblBorder;
+            document.getElementById('lbl-title-input').innerText = l.lblTitleIn;
+            document.getElementById('lbl-desc-input').innerText = l.lblDescIn;
+            document.getElementById('lbl-check-nf').innerText = l.lblCheckNf;
+            document.getElementById('lbl-brush-size').innerText = l.lblBrushS;
+            document.getElementById('lbl-info-banner').innerHTML = l.infoBanner;
+            document.getElementById('f-lbl-student').innerText = l.fStudent;
+            document.getElementById('f-lbl-date').innerText = l.fDate;
+            document.getElementById('f-lbl-footer').innerText = l.fFooter;
+
+            document.querySelectorAll('.lbl-tmpl-grafo').forEach(e => e.innerText = l.tmplGrafo);
+            document.querySelectorAll('.lbl-tmpl-mates').forEach(e => e.innerText = l.tmplMates);
+            document.querySelectorAll('.lbl-tmpl-lecto').forEach(e => e.innerText = l.tmplLecto);
+            document.querySelectorAll('.lbl-tmpl-formas').forEach(e => e.innerText = l.tmplFormas);
+
+            const borderSelect = document.getElementById('select-border-style');
+            const currentBorder = borderSelect.value || activeBorderDecor;
+            borderSelect.innerHTML = Object.keys(l.borders).map(k => `<option value="${k}" ${k===currentBorder?'selected':''}>${l.borders[k]}</option>`).join('');
+
+            document.getElementById('ficha-puntos-edad').innerText = l[`lvl${currentLevel}Badge`];
+            document.getElementById('ficha-indicador-edad').innerText = l.adaptAge.replace('{n}', currentLevel);
+        }
+
+        function changeLanguage(lang) {
+            playSound('click');
+            currentLang = lang;
+            updateDOMTexts();
+            adaptConfigToLevel();
+            buildSidebarOptions();
+            renderActiveTemplate();
+        }
+
+        function showModal(title, text, icon, actionText, actionCallback) {
+            document.getElementById('modal-title').innerHTML = title;
+            document.getElementById('modal-body').innerHTML = text;
+            document.getElementById('modal-icon').innerText = icon;
+            
+            const btnAction = document.getElementById('modal-btn-action');
+            if (actionText && actionCallback) {
+                btnAction.innerText = actionText;
+                btnAction.onclick = () => { actionCallback(); closeModal(); };
+                btnAction.classList.remove('hidden');
+            } else {
+                btnAction.classList.add('hidden');
+            }
+            document.getElementById('custom-modal').classList.remove('hidden');
+        }
+
+        function closeModal() { playSound('click'); document.getElementById('custom-modal').classList.add('hidden'); }
+
+        function safePrint() {
+            playSound('click');
+            showModal("Preparando Ficha para Impresión... 🖨️", "<div class='text-center py-4'><span class='loading-ring mb-2'></span><p class='text-sm font-bold text-indigo-900'>Aplanando trazos y colores para asegurar una nitidez del 100%...</p></div>", "⚙️", null, null);
+            document.getElementById('modal-btn-cancel').classList.add('hidden');
+
+            const printableArea = document.getElementById('ficha-imprimible');
+            html2canvas(printableArea, { scale: 2.5, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', logging: false }).then(canvasOutput => {
+                const imgData = canvasOutput.toDataURL('image/png');
+                document.getElementById('print-helper-zone').innerHTML = `<img src="${imgData}" alt="Ficha Imprimible">`;
+                closeModal();
+                document.getElementById('modal-btn-cancel').classList.remove('hidden');
+                injectPrintOrientationStyle();
+                setTimeout(() => { window.print(); }, 200);
+            });
+        }
+
+        function downloadWorksheet() {
+            playSound('success');
+            const printableArea = document.getElementById('ficha-imprimible');
+            html2canvas(printableArea, { scale: 2.5, useCORS: true, allowTaint: true, backgroundColor: '#ffffff' }).then(canvasOutput => {
+                const link = document.createElement('a');
+                link.download = `FichaCreativa_${currentTemplate}_${currentLevel}_anos.png`;
+                link.href = canvasOutput.toDataURL('image/png');
+                link.click();
+            });
+        }
+
+        function injectPrintOrientationStyle() {
+            let styleEl = document.getElementById('print-orientation-rule') || document.createElement('style');
+            styleEl.id = 'print-orientation-rule';
+            styleEl.innerHTML = `@media print { @page { size: ${currentOrientation}; margin: 0mm; } }`;
+            if(!styleEl.parentNode) document.head.appendChild(styleEl);
+        }
+    </script>
+
+    <!-- LIENZO DE COLOREADO INTEGRAL MÓVIL/TABLET -->
+    <script>
+        function initCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+            
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            updateBrushSettings();
+        }
+
+        function updateBrushSettings() {
+            if (isEraser) {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.lineWidth = brushWidth * 1.8;
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = activeColor;
+                ctx.lineWidth = brushWidth;
+            }
+        }
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        function startDrawing(e) {
+            isDrawing = true;
+            const pos = getPos(e);
+            lastX = pos.x; lastY = pos.y;
+            playSound('brush');
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            const pos = getPos(e);
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            ctx.lineTo(pos.x, pos.y);
+            updateBrushSettings();
+            ctx.stroke();
+            lastX = pos.x; lastY = pos.y;
+        }
+
+        function stopDrawing() { isDrawing = false; }
+        function resetWorksheetCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); playSound('erase'); }
+
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mouseout', stopDrawing);
+
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); startDrawing(e); }, { passive: false });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); draw(e); }, { passive: false });
+        canvas.addEventListener('touchend', stopDrawing);
+    </script>
+
+    <!-- DINAMISMO PEDAGÓGICO DE LA FICHA -->
+    <script>
+        function setOrientation(mode) {
+            playSound('click');
+            currentOrientation = mode;
+            const card = document.getElementById('ficha-imprimible');
+            document.getElementById('btn-orient-portrait').className = "p-2 text-xs font-bold rounded-xl border-2 " + (mode === 'portrait' ? 'border-indigo-400 bg-indigo-50 text-indigo-900' : 'border-gray-200 text-gray-700') + " flex items-center justify-center gap-1.5";
+            document.getElementById('btn-orient-landscape').className = "p-2 text-xs font-bold rounded-xl border-2 " + (mode === 'landscape' ? 'border-indigo-400 bg-indigo-50 text-indigo-900' : 'border-gray-200 text-gray-700') + " flex items-center justify-center gap-1.5";
+
+            card.className = mode === 'portrait' 
+                ? "print-area w-full max-w-[210mm] aspect-[1/1.4142] bg-white rounded-3xl shadow-2xl p-8 border-[12px] border-amber-300 relative overflow-hidden flex flex-col justify-between transition-all"
+                : "print-area w-full max-w-[297mm] aspect-[1.4142/1] bg-white rounded-3xl shadow-2xl p-8 border-[12px] border-amber-300 relative overflow-hidden flex flex-col justify-between transition-all";
+
+            injectPrintOrientationStyle();
+            setTimeout(() => { initCanvas(); renderActiveTemplate(); renderBorderDecor(); }, 150);
+        }
+
+        function changeGlobalLevel(level) {
+            currentLevel = level;
+            playSound('success');
+            document.querySelectorAll('.level-btn').forEach(b => b.className = "level-btn px-3 py-1.5 rounded-xl font-title text-xs md:text-sm transition-all text-gray-700 hover:bg-white/50");
+            const act = document.getElementById(`btn-lvl-${level}`);
+            act.className = `level-btn px-3 py-1.5 rounded-xl font-title text-xs md:text-sm transition-all font-bold ${level===3?'bg-amber-400 text-amber-950':level===4?'bg-rose-400 text-rose-950':'bg-indigo-500 text-white'}`;
+            
+            updateDOMTexts();
+            adaptConfigToLevel();
+            buildSidebarOptions();
+            renderActiveTemplate();
+        }
+
+        function adaptConfigToLevel() {
+            const l = i18n[currentLang];
+            if (currentTemplate === 'grafomotricidad') {
+                if (currentLevel === 3) { config.grafomotricidad.pathCount = 1; config.grafomotricidad.pathStyle = 'recto'; }
+                else if (currentLevel === 4) { config.grafomotricidad.pathCount = 2; config.grafomotricidad.pathStyle = 'curva'; }
+                else { config.grafomotricidad.pathCount = 3; config.grafomotricidad.pathStyle = 'bucles'; }
+                document.getElementById('input-titulo').value = l.grafoTitles[currentLevel];
+                document.getElementById('input-instrucciones').value = l.grafoDescs[currentLevel];
+            } else if (currentTemplate === 'matematicas') {
+                setMathMode(config.matematicas.mode, false);
+            } else if (currentTemplate === 'lectoescritura') {
+                updateLetraAbecedario(config.lectoescritura.letra);
+            } else {
+                setFormasMode(config.formas.mode, false);
+            }
+            updateWorksheetText();
+        }
+
+        function updateWorksheetText() {
+            document.getElementById('ficha-titulo-render').innerText = document.getElementById('input-titulo').value;
+            document.getElementById('ficha-instrucciones-render').innerText = document.getElementById('input-instrucciones').value;
+        }
+
+        function toggleNombreFecha() {
+            document.getElementById('ficha-header-campos').classList.toggle('hidden', !document.getElementById('check-nombre-fecha').checked);
+        }
+
+        function setBorderDecor(val) { activeBorderDecor = val; renderBorderDecor(); }
+
+        function initCrayonPallet() {
+            const container = document.getElementById('crayon-pallet');
+            container.innerHTML = crayons.map(c => {
+                if (c.color === 'eraser') {
+                    return `<button id="crayon-goma" title="${c.label}" onclick="selectCrayon('eraser')" class="color-bubble w-8 h-8 rounded-xl bg-slate-100 border-2 border-slate-300 shadow flex items-center justify-center text-xs">🧼</button>`;
+                }
+                return `<button id="crayon-${c.id}" title="${c.label}" onclick="selectCrayon('${c.color}', this)" class="color-bubble w-8 h-8 rounded-full shadow border-2 border-white" style="background-color: ${c.color}; --tw-shadow-color: ${c.color}"></button>`;
+            }).join('');
+            selectCrayon('#ef4444');
+        }
+
+        function selectCrayon(colorCode, element) {
+            playSound('click');
+            document.querySelectorAll('.color-bubble').forEach(b => b.classList.remove('active', 'ring-4', 'ring-indigo-300'));
+            if (colorCode === 'eraser') {
+                isEraser = true;
+                document.getElementById('crayon-goma').classList.add('active', 'ring-4', 'ring-indigo-300');
+            } else {
+                isEraser = false; activeColor = colorCode;
+                if (element) element.classList.add('active', 'ring-4', 'ring-indigo-300');
+            }
+        }
+
+        function setBrushWidth(size) {
+            playSound('click'); brushWidth = size;
+            document.querySelectorAll('.brush-size-btn').forEach(b => b.className = "brush-size-btn w-6 h-6 rounded-full border border-gray-300 flex items-center justify-center font-bold bg-white text-[10px]");
+            document.getElementById(`btn-brush-${size}`).className = `brush-size-btn w-${size===22?'8 h-8':size===12?'7 h-7':'6 h-6'} rounded-full border border-rose-500 bg-rose-100 flex items-center justify-center font-bold text-xs`;
+        }
+
+        function setTemplateType(type) {
+            currentTemplate = type;
+            document.querySelectorAll('.tmpl-btn').forEach(b => b.className = "tmpl-btn p-3 rounded-2xl border-2 border-dashed font-bold text-xs flex flex-col items-center gap-1.5 transition border-gray-200 text-gray-700");
+            
+            const activeMap = { grafomotricidad: 'btn-tmpl-grafo', matematicas: 'btn-tmpl-mates', lectoescritura: 'btn-tmpl-lecto', formas: 'btn-tmpl-formas' };
+            const classMap = { grafomotricidad: 'bg-sky-50 border-sky-400 text-sky-900 shadow-inner', matematicas: 'bg-emerald-50 border-emerald-400 text-emerald-900 shadow-inner', lectoescritura: 'bg-rose-50 border-rose-400 text-rose-900 shadow-inner', formas: 'bg-purple-50 border-purple-400 text-purple-900 shadow-inner' };
+            
+            document.getElementById(activeMap[type]).className = `tmpl-btn p-3 rounded-2xl border-2 border-dashed font-bold text-xs flex flex-col items-center gap-1.5 transition ${classMap[type]}`;
+            
+            adaptConfigToLevel();
+            buildSidebarOptions();
+            renderActiveTemplate();
+        }
+    </script>
+
+    <!-- INYECCIÓN VECTORIAL SVG (PLANTILLAS COMPLETAS) -->
+    <script>
+        function buildSidebarOptions() {
+            const container = document.getElementById('plantilla-opciones');
+            const l = i18n[currentLang];
+            container.innerHTML = `<h4 class="text-xs font-bold text-amber-950 mb-2">${l.customOptsTitle}</h4>`;
+
+            if (currentTemplate === 'grafomotricidad') {
+                container.innerHTML += `
+                    <div class="flex flex-col gap-2 text-xs font-medium">
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.grafoThemesLabel}</label>
+                            <select onchange="config.grafomotricidad.theme = this.value; renderActiveTemplate()" class="w-full p-1 rounded-lg border bg-white focus:outline-none">
+                                ${Object.keys(l.grafoThemes).map(k => `<option value="${k}" ${config.grafomotricidad.theme===k?'selected':''}>${l.grafoThemes[k]}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.grafoStyleLabel}</label>
+                            <select onchange="config.grafomotricidad.pathStyle = this.value; renderActiveTemplate()" class="w-full p-1 rounded-lg border bg-white focus:outline-none">
+                                ${Object.keys(l.grafoStyles).map(k => `<option value="${k}" ${config.grafomotricidad.pathStyle===k?'selected':''}>${l.grafoStyles[k]}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.grafoLinesLabel}</label>
+                            <select onchange="config.grafomotricidad.pathCount = parseInt(this.value); renderActiveTemplate()" class="w-full p-1 rounded-lg border bg-white focus:outline-none">
+                                <option value="1" ${config.grafomotricidad.pathCount===1?'selected':''}>${l.grafoPathCount.replace('{n}',1)}</option>
+                                <option value="2" ${config.grafomotricidad.pathCount===2?'selected':''}>${l.grafoPathCount.replace('{n}',2)}</option>
+                                <option value="3" ${config.grafomotricidad.pathCount===3?'selected':''}>${l.grafoPathCount.replace('{n}',3)}</option>
+                            </select>
+                        </div>
+                    </div>`;
+            } else if (currentTemplate === 'matematicas') {
+                container.innerHTML += `
+                    <div class="flex flex-col gap-2 text-xs">
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.mathModeTxt}</label>
+                            <select onchange="setMathMode(this.value)" class="w-full p-1 rounded-lg border bg-white font-medium focus:outline-none">
+                                ${Object.keys(l.mathModes).map(k => `<option value="${k}" ${config.matematicas.mode===k?'selected':''}>${l.mathModes[k]}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div id="sidebar-math-obj-wrapper">
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.mathObjTxt}</label>
+                            <select onchange="config.matematicas.objeto = this.value; renderActiveTemplate()" class="w-full p-1 rounded-lg border bg-white font-medium focus:outline-none">
+                                ${Object.keys(l.mathObjects).map(k => `<option value="${k}" ${config.matematicas.objeto===k?'selected':''}>${l.mathObjects[k]}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div id="sidebar-math-qty-wrapper">
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.mathQtyTxt}</label>
+                            <input type="range" min="1" max="10" value="${config.matematicas.numero}" oninput="config.matematicas.numero = parseInt(this.value); document.getElementById('val-num-mates').innerText=this.value; renderActiveTemplate()" class="w-full accent-emerald-500">
+                            <div class="text-[10px] font-bold text-gray-600 mt-0.5">${l.mathSelectedQty} <span id="val-num-mates" class="text-emerald-700 font-extrabold">${config.matematicas.numero}</span></div>
+                        </div>
+                    </div>`;
+                toggleMathSidebarVisibility();
+            } else if (currentTemplate === 'lectoescritura') {
+                container.innerHTML += `
+                    <div class="flex flex-col gap-2 text-xs font-medium">
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.lectoLetter}</label>
+                            <select onchange="updateLetraAbecedario(this.value)" class="w-full p-1 rounded-lg border bg-white font-bold focus:outline-none">
+                                ${Object.keys(wordDatabase[currentLang]).map(k => `<option value="${k}" ${config.lectoescritura.letra===k?'selected':''}>${k} de ${wordDatabase[currentLang][k].word}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>`;
+            } else if (currentTemplate === 'formas') {
+                container.innerHTML += `
+                    <div class="flex flex-col gap-2 text-xs font-medium">
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-700 mb-0.5">${l.formasMode}</label>
+                            <select onchange="setFormasMode(this.value)" class="w-full p-1 rounded-lg border bg-white focus:outline-none">
+                                ${Object.keys(l.formasModes).map(k => `<option value="${k}" ${config.formas.mode===k?'selected':''}>${l.formasModes[k]}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>`;
+            }
+        }
+
+        function toggleMathSidebarVisibility() {
+            const wrapperObj = document.getElementById('sidebar-math-obj-wrapper');
+            const wrapperQty = document.getElementById('sidebar-math-qty-wrapper');
+            if (wrapperObj && wrapperQty) {
+                let isSeries = config.matematicas.mode === 'series';
+                wrapperObj.classList.toggle('hidden', isSeries);
+                wrapperQty.classList.toggle('hidden', isSeries);
+            }
+        }
+
+        function setMathMode(mode, updateDOM = true) {
+            config.matematicas.mode = mode;
+            const l = i18n[currentLang];
+            if(updateDOM) buildSidebarOptions();
+            else toggleMathSidebarVisibility();
+            
+            document.getElementById('input-titulo').value = l.mathTitles[mode];
+            document.getElementById('input-instrucciones').value = l.mathDescs[mode];
+            updateWorksheetText();
+            renderActiveTemplate();
+        }
+
+        function setFormasMode(mode, updateDOM = true) {
+            config.formas.mode = mode;
+            const l = i18n[currentLang];
+            if(updateDOM) buildSidebarOptions();
+
+            document.getElementById('input-titulo').value = l.formasTitles[mode];
+            document.getElementById('input-instrucciones').value = l.formasDescs[mode];
+            updateWorksheetText();
+            renderActiveTemplate();
+        }
+
+        function updateLetraAbecedario(val) {
+            config.lectoescritura.letra = val;
+            const l = i18n[currentLang];
+            const item = wordDatabase[currentLang][val];
+            
+            document.getElementById('input-titulo').value = l.lectoTitles.replace('{l}', val);
+            document.getElementById('input-instrucciones').value = l.lectoDescs.replace('{l}', val) + `${item.word.toLowerCase()}.`;
+            updateWorksheetText();
+            renderActiveTemplate();
+        }
+
+        function renderBorderDecor() {
+            const frame = document.getElementById('ficha-decoration-frame');
+            const isLandscape = currentOrientation === 'landscape';
+            const width = isLandscape ? 900 : 630;
+            const height = isLandscape ? 630 : 900;
+
+            let symbol = '⭐';
+            if (activeBorderDecor === 'flores') symbol = '🌸';
+            else if (activeBorderDecor === 'huellas') symbol = '🐾';
+            else if (activeBorderDecor === 'clasico') symbol = '✏️';
+
+            let elements = '';
+            for (let x = 35; x < width; x += 45) {
+                elements += `<text x="${x}" y="25" font-size="11" fill="#cbd5e1" text-anchor="middle">${symbol}</text>`;
+                elements += `<text x="${x}" y="${height - 15}" font-size="11" fill="#cbd5e1" text-anchor="middle">${symbol}</text>`;
+            }
+            for (let y = 50; y < height - 20; y += 45) {
+                elements += `<text x="25" y="${y}" font-size="11" fill="#cbd5e1" text-anchor="middle">${symbol}</text>`;
+                elements += `<text x="${width - 25}" y="${y}" font-size="11" fill="#cbd5e1" text-anchor="middle">${symbol}</text>`;
+            }
+            frame.innerHTML = `<svg viewBox="0 0 ${width} ${height}" class="w-full h-full">${elements}</svg>`;
+        }
+
+        function renderActiveTemplate() {
+            const svgContainer = document.getElementById('ficha-svg-container');
+            const isLandscape = currentOrientation === 'landscape';
+            const width = isLandscape ? 900 : 630;
+            const height = isLandscape ? 630 : 900;
+            
+            let content = `<svg viewBox="0 0 ${width} ${height}" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">`;
+
+            if (currentTemplate === 'grafomotricidad') {
+                const count = config.grafomotricidad.pathCount;
+                const style = config.grafomotricidad.pathStyle;
+                const theme = config.grafomotricidad.theme;
+                const gap = (height - 240) / (count + 1);
+
+                for (let i = 1; i <= count; i++) {
+                    const startY = 145 + (i - 1) * gap;
+                    const startX = 140;
+                    const endX = width - 140;
+                    let d = `M ${startX} ${startY}`;
+
+                    if (style === 'recto') d += ` L ${endX} ${startY}`;
+                    else if (style === 'zigzag') {
+                        let segs = currentLevel === 3 ? 3 : currentLevel === 4 ? 5 : 7;
+                        let w = (endX - startX) / segs;
+                        for(let s=1; s<=segs; s++) d += ` L ${startX + s*w} ${startY + (s%2===0?35:-35)}`;
+                    } else if (style === 'curva') {
+                        let segs = currentLevel === 3 ? 2 : currentLevel === 4 ? 4 : 6;
+                        let w = (endX - startX) / segs;
+                        for(let s=1; s<=segs; s++) d += ` Q ${startX + (s-0.5)*w} ${startY + (s%2===0?50:-50)} ${startX + s*w} ${startY}`;
+                    } else if (style === 'bucles') {
+                        let loops = currentLevel === 3 ? 3 : currentLevel === 4 ? 5 : 6;
+                        let w = (endX - startX) / loops;
+                        for(let s=0; s<loops; s++) {
+                            let nX = startX + s*w;
+                            d += ` C ${nX + w*0.3} ${startY - 40}, ${nX + w*0.7} ${startY - 40}, ${nX + w} ${startY} C ${nX + w*0.7} ${startY + 35}, ${nX + w*0.3} ${startY + 35}, ${nX} ${startY} M ${nX + w} ${startY}`;
+                        }
+                    }
+
+                    content += `
+                        <g transform="translate(${startX - 85}, ${startY - 25}) scale(1.15)">${getThemeAssets(theme, i, false)}</g>
+                        <path d="${d}" fill="none" stroke="#475569" stroke-width="${currentLevel===3?5:3}" stroke-dasharray="8,7" stroke-linecap="round" />
+                        <circle cx="${startX}" cy="${startY}" r="5.5" fill="#10b981" />
+                        <circle cx="${endX}" cy="${startY}" r="5.5" fill="#ef4444" />
+                        <g transform="translate(${endX + 25}, ${startY - 25}) scale(1.15)">${getThemeAssets(theme, i, true)}</g>`;
+                }
+            } 
+            else if (currentTemplate === 'matematicas') {
+                if (config.matematicas.mode === 'conteo') {
+                    const count = config.matematicas.numero;
+                    content += `<rect x="80" y="120" width="${width - 160}" height="${height - 300}" rx="22" fill="none" stroke="#cbd5e1" stroke-width="3" stroke-dasharray="6,6" />`;
+                    
+                    let cols = count > 5 ? 5 : count;
+                    for (let i = 0; i < count; i++) {
+                        let cx = 120 + (i % cols) * ((width - 240) / cols);
+                        let cy = 160 + Math.floor(i / cols) * 110;
+                        content += `<g transform="translate(${cx}, ${cy}) scale(1.4)">${getMathRenderObject(config.matematicas.objeto)}</g>`;
+                    }
+
+                    let opts = currentLevel === 3 ? [1,2,3,4] : currentLevel === 4 ? [3,4,5,6,7] : [5,6,7,8,9,10];
+                    let oGap = (width - 200) / opts.length;
+                    opts.forEach((num, idx) => {
+                        let ox = 110 + idx * oGap;
+                        content += `
+                            <g transform="translate(${ox}, ${height - 140})">
+                                <circle cx="25" cy="25" r="26" fill="none" stroke="#475569" stroke-width="2.5" stroke-dasharray="4,4"/>
+                                <text x="25" y="35" font-family="'Fredoka'" font-size="28" font-weight="bold" fill="#1e293b" text-anchor="middle">${num}</text>
+                            </g>`;
+                    });
+                } else if (config.matematicas.mode === 'sumas') {
+                    content += `
+                        <!-- Primer bloque sumando -->
+                        <rect x="80" y="150" width="160" height="160" rx="15" fill="none" stroke="#475569" stroke-width="3" stroke-dasharray="6,6" />
+                        <g transform="translate(110, 180) scale(1.3)">${getMathRenderObject(config.matematicas.objeto)}</g>
+                        <g transform="translate(170, 230) scale(1.3)">${getMathRenderObject(config.matematicas.objeto)}</g>
+                        <text x="160" y="370" font-family="'Fredoka'" font-size="40" font-weight="bold" fill="#1e293b" text-anchor="middle">2</text>
+
+                        <!-- Signo MAS -->
+                        <text x="${width/2 - 90}" y="250" font-family="'Fredoka'" font-size="55" font-weight="bold" fill="#f43f5e" text-anchor="middle">+</text>
+
+                        <!-- Segundo bloque sumando -->
+                        <rect x="${width/2 - 50}" y="150" width="160" height="160" rx="15" fill="none" stroke="#475569" stroke-width="3" stroke-dasharray="6,6" />
+                        <g transform="translate(${width/2 - 20}, 200) scale(1.3)">${getMathRenderObject(config.matematicas.objeto)}</g>
+                        <text x="${width/2 + 30}" y="370" font-family="'Fredoka'" font-size="40" font-weight="bold" fill="#1e293b" text-anchor="middle">1</text>
+
+                        <!-- Signo IGUAL -->
+                        <text x="${width - 190}" y="250" font-family="'Fredoka'" font-size="55" font-weight="bold" fill="#f43f5e" text-anchor="middle">=</text>
+
+                        <!-- Bloque resultado para rellenar o pintar -->
+                        <rect x="${width - 140}" y="150" width="100" height="160" rx="15" fill="none" stroke="#10b981" stroke-width="4" />
+                        <rect x="${width - 140}" y="320" width="100" height="60" rx="10" fill="none" stroke="#10b981" stroke-width="3" stroke-dasharray="4,4" />
+                        <text x="${width - 90}" y="362" font-family="'Fredoka'" font-size="32" font-weight="bold" fill="#cbd5e1" text-anchor="middle">?</text>
+                    `;
+                } else if (config.matematicas.mode === 'series') {
+                    // Patrones lógicos de figuras secuenciales
+                    let y1 = 180, y2 = 320;
+                    content += `
+                        <!-- Serie 1: Manzana, Globo, Manzana, Globo... -->
+                        <g transform="translate(100, ${y1}) scale(1.3)">${getMathRenderObject('manzana')}</g>
+                        <g transform="translate(200, ${y1}) scale(1.3)">${getMathRenderObject('globo')}</g>
+                        <g transform="translate(300, ${y1}) scale(1.3)">${getMathRenderObject('manzana')}</g>
+                        <g transform="translate(400, ${y1}) scale(1.3)">${getMathRenderObject('globo')}</g>
+                        <rect x="480" y="${y1-20}" width="60" height="60" rx="10" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-dasharray="4,4" />
+                        
+                        <!-- Serie 2: Estrella, Estrella, Manzana, Estrella... -->
+                        <g transform="translate(100, ${y2}) scale(1.3)">${getMathRenderObject('estrella')}</g>
+                        <g transform="translate(200, ${y2}) scale(1.3)">${getMathRenderObject('estrella')}</g>
+                        <g transform="translate(300, ${y2}) scale(1.3)">${getMathRenderObject('manzana')}</g>
+                        <g transform="translate(400, ${y2}) scale(1.3)">${getMathRenderObject('estrella')}</g>
+                        <rect x="480" y="${y2-20}" width="60" height="60" rx="10" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-dasharray="4,4" />
+                    `;
+                }
+            }
+            else if (currentTemplate === 'lectoescritura') {
+                const letter = config.lectoescritura.letra;
+                content += `
+                    <!-- Letra Gigante de Pauta -->
+                    <text x="${width/3 - 20}" y="320" font-family="'Fredoka'" font-size="210" font-weight="bold" fill="none" stroke="#1e293b" stroke-width="5" text-anchor="middle">${letter}</text>
+                    <text x="${width/3 - 20}" y="320" font-family="'Fredoka'" font-size="210" font-weight="bold" fill="none" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="8,8" text-anchor="middle">${letter}</text>
+                    
+                    <!-- Dibujo Caligráfico Relacionado -->
+                    <g transform="translate(${width - 240}, 140)">
+                        <rect x="0" y="0" width="160" height="160" rx="20" fill="none" stroke="#94a3b8" stroke-width="3" />
+                        <g transform="translate(10,10) scale(0.85)">${getAlphabetIllustration(config.lectoescritura.word)}</g>
+                    </g>
+
+                    <!-- Pautas escolares inferiores para repasar la letra -->
+                    <g transform="translate(0, ${height - 180})">
+                        <line x1="80" y1="0" x2="${width - 80}" y2="0" stroke="#94a3b8" stroke-width="2" />
+                        <line x1="80" y1="20" x2="${width - 80}" y2="20" stroke="#3b82f6" stroke-width="1" stroke-dasharray="4,4" />
+                        <line x1="80" y1="45" x2="${width - 80}" y2="45" stroke="#94a3b8" stroke-width="2" />
+                        <text x="120" y="34" font-family="'Fredoka'" font-size="34" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3,3">${letter}</text>
+                        <text x="240" y="34" font-family="'Fredoka'" font-size="34" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3,3">${letter}</text>
+                        <text x="360" y="34" font-family="'Fredoka'" font-size="34" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3,3">${letter}</text>
+                        <text x="480" y="34" font-family="'Fredoka'" font-size="34" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3,3">${letter}</text>
+                    </g>
+                `;
+            }
+            else if (currentTemplate === 'formas') {
+                if (config.formas.mode === 'individual') {
+                    content += `
+                        <g transform="translate(${width/4}, 260)"><circle cx="0" cy="0" r="55" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-dasharray="6,6" /><text x="0" y="85" font-family="'Fredoka'" font-size="14" font-weight="bold" fill="#475569" text-anchor="middle">CÍRCULO</text></g>
+                        <g transform="translate(${width/2}, 260)"><rect x="-50" y="-50" width="100" height="100" rx="4" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-dasharray="6,6" /><text x="0" y="85" font-family="'Fredoka'" font-size="14" font-weight="bold" fill="#475569" text-anchor="middle">CUADRADO</text></g>
+                        <g transform="translate(${3*width/4}, 260)"><polygon points="0,-55 -55,45 55,45" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-dasharray="6,6" /><text x="0" y="85" font-family="'Fredoka'" font-size="14" font-weight="bold" fill="#475569" text-anchor="middle">TRIÁNGULO</text></g>
+                    `;
+                } else {
+                    // Tren compuesto de formas para contar al pie de la página
+                    content += `
+                        <g transform="translate(${width/2 - 160}, 160)">
+                            <rect x="120" y="40" width="130" height="90" fill="none" stroke="black" stroke-width="3" />
+                            <rect x="190" y="0" width="50" height="40" fill="none" stroke="black" stroke-width="3" />
+                            <circle cx="215" cy="20" r="10" fill="none" stroke="black" stroke-width="2" />
+                            <circle cx="155" cy="155" r="25" fill="none" stroke="black" stroke-width="3" />
+                            <circle cx="225" cy="155" r="25" fill="none" stroke="black" stroke-width="3" />
+                            <rect x="20" y="60" width="90" height="70" fill="none" stroke="black" stroke-width="3" />
+                            <circle cx="45" cy="155" r="25" fill="none" stroke="black" stroke-width="3" />
+                            <circle cx="90" cy="155" r="25" fill="none" stroke="black" stroke-width="3" />
+                            <polygon points="50,60 65,30 80,60" fill="none" stroke="black" stroke-width="2.5" />
+                        </g>
+                        <!-- Leyenda interactiva al pie -->
+                        <g transform="translate(${width/2 - 120}, ${height - 120})">
+                            <circle cx="0" cy="0" r="12" fill="none" stroke="black" stroke-width="2" /><text x="25" y="6" font-family="'Fredoka'" font-size="16">__</text>
+                            <rect x="70" y="-12" width="24" height="24" fill="none" stroke="black" stroke-width="2" /><text x="110" y="6" font-family="'Fredoka'" font-size="16">__</text>
+                            <polygon points="175,-12 163,12 187,12" fill="none" stroke="black" stroke-width="2" /><text x="205" y="6" font-family="'Fredoka'" font-size="16">__</text>
+                        </g>
+                    `;
+                }
+            }
+
+            content += `</svg>`;
+            svgContainer.innerHTML = content;
+        }
+
+        // ELEMENTOS VECTORIALES COMPLEMENTARIOS DE ALTA CALIDAD
+        function getThemeAssets(theme, pos, isEnd) {
+            if(theme === 'animales') {
+                if(!isEnd) {
+                    if(pos===1) return `<circle cx="20" cy="20" r="14" stroke="black" stroke-width="2" fill="none"/><circle cx="15" cy="16" r="1.5" fill="black"/><circle cx="25" cy="16" r="1.5" fill="black"/><path d="M11,6 Q14,-4 16,6 M24,6 Q26,-4 28,6" stroke="black" stroke-width="2" fill="none"/>`;
+                    return `<circle cx="20" cy="20" r="14" stroke="black" stroke-width="2" fill="none"/><polygon points="10,8 14,3 12,10" stroke="black" fill="none" stroke-width="1.5"/><polygon points="30,8 26,3 28,10" stroke="black" fill="none" stroke-width="1.5"/>`;
+                }
+                return `<polygon points="12,5 28,5 20,32" stroke="black" stroke-width="2" fill="none"/><path d="M16,5 Q20,-2 24,5" stroke="black" stroke-width="1.5"/>`;
+            } else if(theme === 'espacio') {
+                if(!isEnd) return `<path d="M10,30 L20,5 L30,30 Z" stroke="black" stroke-width="2" fill="none"/><circle cx="20" cy="20" r="3" fill="black"/>`;
+                return `<polygon points="20,2 25,14 38,16 28,25 31,38 20,31 9,38 12,25 2,16 15,14" stroke="black" stroke-width="2" fill="none" />`;
+            } else if(theme === 'mar') {
+                if(!isEnd) return `<ellipse cx="20" cy="20" rx="15" ry="10" stroke="black" stroke-width="2" fill="none"/><polygon points="7,20 0,12 0,28" stroke="black" fill="none" stroke-width="1.5"/>`;
+                return `<rect x="8" y="15" width="24" height="18" rx="2" stroke="black" stroke-width="2" fill="none"/><path d="M8,15 C8,5 32,5 32,15 Z" stroke="black" stroke-width="2" fill="none"/>`;
+            } else {
+                if(!isEnd) return `<polygon points="20,4 6,32 34,32" stroke="black" stroke-width="2" fill="none"/><circle cx="20" cy="20" r="4" stroke="black" fill="none"/>`;
+                return `<path d="M5,25 A15,15 0 0,1 35,25" stroke="black" stroke-width="2" fill="none"/>`;
+            }
+        }
+
+        function getMathRenderObject(id) {
+            if(id === 'manzana') return `<circle cx="15" cy="16" r="13" stroke="black" stroke-width="2" fill="none"/><path d="M15,4 Q18,-3 21,4" stroke="black" stroke-width="1.5" fill="none"/>`;
+            if(id === 'estrella') return `<polygon points="15,2 19,11 29,12 21,19 24,29 15,23 6,29 9,19 1,12 11,11" stroke="black" stroke-width="2" fill="none"/>`;
+            if(id === 'pez') return `<ellipse cx="15" cy="15" rx="13" ry="9" stroke="black" stroke-width="2" fill="none"/><polygon points="4,15 0,8 0,22" stroke="black" stroke-width="1.5" fill="none"/>`;
+            return `<ellipse cx="15" cy="13" rx="11" ry="13" stroke="black" stroke-width="2" fill="none"/><line x1="15" y1="26" x2="15" y2="35" stroke="black" stroke-width="1.5"/>`;
+        }
+
+        function getAlphabetIllustration(id) {
+            if(id === 'arbol') return `<path d="M50,110 L70,110 L70,80 L50,80 Z" stroke="black" stroke-width="2.5" fill="none"/><path d="M60,20 C30,20 25,60 40,75 C25,85 55,100 60,90 C65,100 95,85 80,75 C95,60 90,20 60,20 Z" stroke="black" stroke-width="2.5" fill="none"/>`;
+            if(id === 'barco') return `<path d="M20,80 L100,80 L85,110 L35,110 Z" stroke="black" stroke-width="2.5" fill="none"/><line x1="60" y1="80" x2="60" y2="30" stroke="black" stroke-width="2.5"/><polygon points="60,30 90,50 60,70" fill="none" stroke="black" stroke-width="2"/>`;
+            if(id === 'casa') return `<rect x="30" y="60" width="60" height="50" stroke="black" stroke-width="2.5" fill="none"/><polygon points="20,60 60,20 100,60" stroke="black" stroke-width="2.5" fill="none"/><rect x="50" y="85" width="20" height="25" stroke="black" stroke-width="2" fill="none"/>`;
+            if(id === 'dado') return `<rect x="30" y="30" width="60" height="60" rx="8" stroke="black" stroke-width="2.5" fill="none"/><circle cx="45" cy="45" r="5" fill="black"/><circle cx="75" cy="75" r="5" fill="black"/><circle cx="60" cy="60" r="5" fill="black"/>`;
+            if(id === 'estrella') return `<polygon points="60,15 72,48 105,52 80,75 88,108 60,90 32,108 40,75 15,52 48,48" stroke="black" stroke-width="2.5" fill="none"/>`;
+            if(id === 'flor') return `<circle cx="60" cy="60" r="15" stroke="black" stroke-width="2.5" fill="none"/><circle cx="60" cy="32" r="14" stroke="black" stroke-width="2" fill="none"/><circle cx="60" cy="88" r="14" stroke="black" stroke-width="2" fill="none"/><circle cx="32" cy="60" r="14" stroke="black" stroke-width="2" fill="none"/><circle cx="88" cy="60" r="14" stroke="black" stroke-width="2" fill="none"/>`;
+            if(id === 'globo') return `<ellipse cx="60" cy="50" rx="30" ry="40" stroke="black" stroke-width="2.5" fill="none"/><line x1="60" y1="90" x2="60" y2="120" stroke="black" stroke-width="2"/>`;
+            if(id === 'manzana') return `<ellipse cx="60" cy="65" rx="35" ry="32" stroke="black" stroke-width="2.5" fill="none"/><path d="M60,33 Q67,15 77,22" stroke="black" stroke-width="2" fill="none"/>`;
+            if(id === 'oso') return `<circle cx="60" cy="65" r="32" stroke="black" stroke-width="2.5" fill="none"/><circle cx="35" cy="35" r="10" stroke="black" stroke-width="2" fill="none"/><circle cx="85" cy="35" r="10" stroke="black" stroke-width="2" fill="none"/>`;
+            if(id === 'pez') return `<ellipse cx="65" cy="60" rx="38" ry="24" stroke="black" stroke-width="2.5" fill="none"/><polygon points="30,60 5,40 5,80" stroke="black" stroke-width="2" fill="none"/><circle cx="85" cy="53" r="3" fill="black"/>`;
+            if(id === 'sol') return `<circle cx="60" cy="60" r="24" stroke="black" stroke-width="2.5" fill="none"/><line x1="60" y1="26" x2="60" y2="8" stroke="black" stroke-width="2"/><line x1="60" y1="94" x2="60" y2="112" stroke="black" stroke-width="2"/><line x1="26" y1="60" x2="8" y2="60" stroke="black" stroke-width="2"/><line x1="94" y1="60" x2="112" y2="60" stroke="black" stroke-width="2"/>`;
+            return `<rect x="20" y="55" width="65" height="45" stroke="black" stroke-width="2.5" fill="none"/><rect x="85" y="35" width="25" height="65" stroke="black" stroke-width="2.5" fill="none"/><circle cx="42" cy="110" r="12" stroke="black" stroke-width="2" fill="none"/><circle cx="75" cy="110" r="12" stroke="black" stroke-width="2" fill="none"/>`;
+        }
+    </script>
+
+    <!-- EVENTO DE ENTRADA AUTOMÁTICO -->
+    <script>
+        window.onload = function() {
+            initCrayonPallet();
+            changeLanguage('es');
+            setTimeout(() => { initCanvas(); renderActiveTemplate(); renderBorderDecor(); }, 200);
+        };
+    </script>
+</body>
+</html>
